@@ -248,6 +248,37 @@ class TestFile(unittest.TestCase):
         with self.assertRaises(FileError):
             self.f.write(b"1234567890")
 
+    def test_nul_in_filename_with_keep_filename(self) -> None:
+        # A NUL byte in the filename makes open() raise ValueError, which must
+        # still surface as FileError.
+        self.c["UPLOAD_DIR"] = self.d
+        self.c["UPLOAD_KEEP_FILENAME"] = True
+        self.c["MAX_MEMORY_FILE_SIZE"] = 1
+
+        f = File(b"foo\x00.txt", config=self.c)
+        with self.assertRaises(FileError):
+            f.write(b"12")
+
+    def test_non_utf8_extension_with_keep_extensions(self) -> None:
+        # An extension that cannot be decoded with the filesystem encoding
+        # must surface as FileError.
+        self.c["UPLOAD_KEEP_EXTENSIONS"] = True
+        self.c["MAX_MEMORY_FILE_SIZE"] = 1
+
+        f = File(b"foo.\xff", config=self.c)
+        with self.assertRaises(FileError):
+            f.write(b"12")
+
+    def test_nul_in_extension_with_keep_extensions(self) -> None:
+        # A NUL byte in the extension makes NamedTemporaryFile() raise
+        # ValueError, which must still surface as FileError.
+        self.c["UPLOAD_KEEP_EXTENSIONS"] = True
+        self.c["MAX_MEMORY_FILE_SIZE"] = 1
+
+        f = File(b"foo.x\x00t", config=self.c)
+        with self.assertRaises(FileError):
+            f.write(b"12")
+
     # TODO: test uploading two files with the same name.
 
 
