@@ -1621,13 +1621,15 @@ class MultipartParser(BaseParser):
     def finalize(self) -> None:
         """Finalize this parser, which signals to that we are finished parsing.
 
-        Note: It does not currently, but in the future, it will verify that we
-        are in the final state of the parser (i.e. the end of the multipart
-        message is well-formed), and, if not, throw an error.
+        Raises:
+            MultipartParseError: If the body ended before the closing boundary,
+                leaving the parser in the middle of the message.
         """
-        # TODO: verify that we're in the state MultipartState.END, otherwise throw an
-        # error or otherwise state that we're not finished parsing.
-        pass
+        if self.state in (MultipartState.START, MultipartState.END):
+            return
+        msg = "Multipart body ended before the closing boundary (state %s)" % (MultipartState(self.state).name,)
+        self.logger.warning(msg)
+        raise MultipartParseError(msg)
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(boundary={self.boundary!r})"

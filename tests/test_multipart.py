@@ -1717,6 +1717,25 @@ class TestFormParser(unittest.TestCase):
         assert len(files) == 1
         self.assert_file_data(files[0], b"hello")
 
+    def test_finalize_raises_on_incomplete_body(self) -> None:
+        full = (
+            b'------b\r\nContent-Disposition: form-data; name="f"; filename="a.txt"\r\n\r\nHELLO WORLD\r\n------b--\r\n'
+        )
+
+        # A complete body and an empty body are fine.
+        for body in (full, b""):
+            self.make("----b")
+            self.f.write(body)
+            self.f.finalize()
+
+        # Cut off mid-part-data, mid-headers, or before the closing boundary.
+        truncated = [full[: full.index(b"WORLD")], full[:30], full.replace(b"------b--\r\n", b"")]
+        for body in truncated:
+            self.make("----b")
+            self.f.write(body)
+            with self.assertRaises(MultipartParseError):
+                self.f.finalize()
+
     def test_max_size_multipart(self) -> None:
         # Load test data.
         test_file = "single_field_single_file.http"
@@ -1732,7 +1751,9 @@ class TestFormParser(unittest.TestCase):
         self.f.parser.max_size = float(len(test_data)) / 2
 
         i = self.f.write(test_data)
-        self.f.finalize()
+        # The body was cut off by the size limit, so it is incomplete.
+        with self.assertRaises(MultipartParseError):
+            self.f.finalize()
 
         # Assert we processed the correct amount.
         self.assertEqual(i, len(test_data) / 2)
@@ -1749,7 +1770,9 @@ class TestFormParser(unittest.TestCase):
         self.make("boundary", config={"MAX_BODY_SIZE": size})
 
         i = self.f.write(test_data)
-        self.f.finalize()
+        # The body was cut off by the size limit, so it is incomplete.
+        with self.assertRaises(MultipartParseError):
+            self.f.finalize()
 
         # Assert we processed the correct amount.
         self.assertEqual(i, len(test_data) / 2)
