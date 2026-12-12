@@ -915,6 +915,32 @@ def test_parser_states_remain_enum_members() -> None:
     assert querystring_parser.state is QuerystringState.FIELD_DATA is FIELD_DATA
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"--boundary\r\n",
+        b'--boundary\r\nContent-Disposition: form-data; name="f"\r\n',
+        b'--boundary\r\nContent-Disposition: form-data; name="f"\r\n\r\nvalue',
+        b'--boundary\r\nContent-Disposition: form-data; name="f"\r\n\r\nvalue\r\n--boundary',
+    ],
+)
+def test_finalize_raises_on_incomplete_multipart_body(body: bytes) -> None:
+    parser = FormParser("multipart/form-data", None, None, boundary=b"boundary")
+    parser.write(body)
+
+    with pytest.raises(MultipartParseError):
+        parser.finalize()
+
+
+def test_finalize_accepts_empty_and_complete_multipart_body() -> None:
+    empty = FormParser("multipart/form-data", None, None, boundary=b"boundary")
+    empty.finalize()
+
+    complete = FormParser("multipart/form-data", None, None, boundary=b"boundary")
+    complete.write(b"--boundary--\r\n")
+    complete.finalize()
+
+
 def test_multipart_opening_boundary_max_size() -> None:
     data = b"--boundary\r\n\r\nvalue\r\n--boundary--"
     max_size = 9
@@ -1732,7 +1758,9 @@ class TestFormParser(unittest.TestCase):
         self.f.parser.max_size = float(len(test_data)) / 2
 
         i = self.f.write(test_data)
-        self.f.finalize()
+        # The body was cut at max_size, so finalize reports that it is incomplete.
+        with self.assertRaises(MultipartParseError):
+            self.f.finalize()
 
         # Assert we processed the correct amount.
         self.assertEqual(i, len(test_data) / 2)
@@ -1749,7 +1777,9 @@ class TestFormParser(unittest.TestCase):
         self.make("boundary", config={"MAX_BODY_SIZE": size})
 
         i = self.f.write(test_data)
-        self.f.finalize()
+        # The body was cut at MAX_BODY_SIZE, so finalize reports that it is incomplete.
+        with self.assertRaises(MultipartParseError):
+            self.f.finalize()
 
         # Assert we processed the correct amount.
         self.assertEqual(i, len(test_data) / 2)
